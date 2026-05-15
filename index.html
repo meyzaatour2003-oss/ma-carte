@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <!-- Geocoder CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css"/>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <title>Plateforme SIG – Bizerte & Sahel</title>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html, body {
+            height: 100%;
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f1923;
+        }
+
+        /* ── Barre de titre ── */
+        #header {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            z-index: 1000;
+            height: 60px;
+            background: linear-gradient(90deg, #0a2540 0%, #1a3a5c 60%, #0a2540 100%);
+            border-bottom: 2px solid #2e6da4;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 16px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+        }
+
+        #header img {
+            height: 44px;
+            filter: drop-shadow(0 0 4px rgba(255,255,255,0.3));
+        }
+
+        #header h1 {
+            color: #e8f4fd;
+            font-size: 1.1rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        #header h1 span {
+            color: #5ba4d4;
+            font-weight: 300;
+        }
+
+        /* ── Carte ── */
+        #map {
+            position: absolute;
+            top: 60px;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 0;
+        }
+
+        /* ── Panneau de couches personnalisé ── */
+        .leaflet-control-layers {
+            border-radius: 8px !important;
+            border: 1px solid rgba(255,255,255,0.15) !important;
+            background: rgba(15, 30, 50, 0.92) !important;
+            backdrop-filter: blur(6px);
+            color: #cde !important;
+            font-size: 0.85rem !important;
+        }
+
+        .leaflet-control-layers-toggle {
+            background-color: #1a3a5c !important;
+        }
+
+        .leaflet-control-layers label {
+            color: #b8d4ec !important;
+        }
+
+        /* ── Échelle ── */
+        .leaflet-control-scale-line {
+            background: rgba(15, 30, 50, 0.85) !important;
+            color: #8bc4e8 !important;
+            border-color: #2e6da4 !important;
+            font-size: 11px !important;
+        }
+
+        /* ── Popup ── */
+        .leaflet-popup-content-wrapper {
+            background: #0f1e30;
+            color: #cde;
+            border: 1px solid #2e6da4;
+            border-radius: 8px;
+        }
+
+        .leaflet-popup-tip {
+            background: #0f1e30;
+        }
+
+        /* ── Badge info couche ── */
+        #info-panel {
+            position: absolute;
+            bottom: 30px;
+            left: 10px;
+            z-index: 500;
+            background: rgba(15, 30, 50, 0.88);
+            border: 1px solid #2e6da4;
+            border-radius: 8px;
+            padding: 10px 14px;
+            color: #8bc4e8;
+            font-size: 0.75rem;
+            max-width: 260px;
+            display: none;
+        }
+
+        #info-panel.visible { display: block; }
+        #info-panel strong { color: #e8f4fd; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+    <!-- En-tête -->
+    <div id="header">
+        <!-- FIX: onerror masque l'image si le fichier est absent, comportement conservé -->
+        <img src="images/tunisie.png" alt="Tunisie" onerror="this.style.display='none'">
+    </div>
+
+    <!-- Conteneur carte -->
+    <div id="map"></div>
+
+    <!-- Panneau info (optionnel) -->
+    <div id="info-panel">
+        <strong>Couche active</strong><br>
+        <span id="info-text">–</span>
+    </div>
+
+    <!-- ── Scripts Leaflet ── -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+    <script>
+    // ════════════════════════════════════════════════
+    //  1. INITIALISATION DE LA CARTE
+    //     Centré sur la Tunisie (lat 34, lng 9)
+    // ════════════════════════════════════════════════
+    var map = L.map('map', {
+        center: [34.0, 9.0],
+        zoom: 7,
+        zoomControl: true,
+        maxZoom: 22,
+        minZoom: 3
+    });
+
+    // ════════════════════════════════════════════════
+    //  2. FONDS DE CARTE
+    // ════════════════════════════════════════════════
+    var osmLayer = L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution: '© OpenStreetMap contributors', maxZoom: 22 }
+    );
+
+    var esriSatellite = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { attribution: '© Esri', maxZoom: 22 }
+    );
+
+    var googleSat = L.tileLayer(
+        'https://mt{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}',
+        { subdomains: ['0','1','2','3'], maxZoom: 22, attribution: '© Google' }
+    );
+
+    var esriTopo = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        { attribution: '© Esri', maxZoom: 22 }
+    );
+
+    // Fond par défaut : OSM
+    osmLayer.addTo(map);
+
+    // ════════════════════════════════════════════════
+    //  3. COUCHES WMS
+    
+    // ════════════════════════════════════════════════
+    var GEOSERVER_URL   = 'http://localhost:8080/geoserver/Sahel_geoserver/wms';
+    // FIX: GEOSERVER_Sahel était utilisé sans être défini → déclaration ajoutée
+    var GEOSERVER_Sahel = 'http://localhost:8080/geoserver/Sahel_geoserver/wms';
+
+  
+
+    // Ajout du SahelZ en wms comme couche
+
+    var SahelZ = L.tileLayer.wms(GEOSERVER_Sahel, {
+        layers: 'SahelZ',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du delegation sousse en wms comme couche 
+    var delegation_sousse = L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'delegation_sousse',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du delegation monastir en wms comme couche
+    var delegation_monastir= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'delegation_monastir',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du delegation mahdia en wms comme couche
+    var delegation_mahdia= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'delegation_mahdia',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du sebkha en wms comme couche
+    var sebkha= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'sebkha',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });   
+    // Ajout du Nappes profondes en wms comme couche
+    var Nappesprofondes= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Nappes profondes',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du Nappes phreatiques en wms comme couche
+    var Nappes_phreatiques= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Nappes_phreatiques',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du bassin_versant en wms comme couche
+   var bassin_versant = L.tileLayer.wms(GEOSERVER_URL, {
+    layers: 'bassin_versant',
+    format: 'image/png',
+    transparent: true,
+    opacity: 0.95,
+    attribution: 'GeoServer local',
+    srs: 'EPSG:3857'   
+    });
+    // Ajout du courbe de niveau en wms comme couche
+    var courbedeniveau= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'courbe de niveau',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du NDVI en wms comme couche
+    var NDVI= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'NDVI',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du NDWI en wms comme couche
+    var NDWI= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'NDWI',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });  
+    // Ajout du sahel topo en wms comme couche
+    var saheltopo= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'sahel topo',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du sahel geol en wms comme couche 
+    var sahelgeol= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'sahel geol',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du sol sahel en wms comme couche
+    var solsahel= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'sol sahel',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du forage par deleg sousse en wms comme couche
+    var foragepardelegsousse= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Sahel_geoserver:forage_par_deleg_sousse',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du forage par deleg monastir en wms comme couche
+    var foragepardelegmonastir= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Sahel_geoserver:forage_par_deleg_monastir',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du forage par deleg mahdia en wms comme couche
+    var foragepardelegmahdia= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Sahel_geoserver:forage_par_deleg_mahdia',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du forage par nappes profondes en wms comme couche
+    var forageparnappesprofondes= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'forage par nappes profondes',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du forage par nappes phreatiques en wms comme couche
+    var forageparnappesphreatiques= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'forage par nappes phreatiques',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du Ressource en eau en wms comme couche
+    var Ressourceeneau= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Ressource en eau',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    }); 
+    // Ajout du Oueds en wms comme couche
+    var Oueds= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'Oueds',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    // Ajout du forage1 en wms comme couche
+    var forage1= L.tileLayer.wms(GEOSERVER_URL, {
+        layers: 'forage1',
+        format: 'image/png',
+        transparent: true,
+        opacity: 0.95,
+        attribution: 'GeoServer local'
+    });
+    //  4. CONTRÔLE DES COUCHES
+    // ════════════════════════════════════════════════
+    var baseMaps = {
+        'OpenStreetMap'      : osmLayer,
+        'Google Satellite'   : googleSat,
+        'ESRI Satellite'     : esriSatellite,
+        'ESRI Topographique' : esriTopo
+    };
+
+    var overlays = {
+        'SahelZ'              : SahelZ,
+        'delegation_sousse'   : delegation_sousse,
+        'delegation_monastir' : delegation_monastir,
+        'delegation_mahdia'   : delegation_mahdia,
+        'sebkha'              : sebkha,
+        'Nappes profondes'    : Nappesprofondes,
+        'Nappes_phreatiques'  : Nappes_phreatiques,
+        'bassin_versant'      : bassin_versant,
+        'courbe de niveau'    : courbedeniveau,    
+        'NDVI'                : NDVI,   
+        'NDWI'                : NDWI,
+        'sahel topo'          : saheltopo,
+        'sahel geol'          : sahelgeol,
+        'sol sahel'           : solsahel,
+        'Sahel_geoserver:forage_par_deleg_sousse' : foragepardelegsousse,
+        'Sahel_geoserver:forage_par_deleg_monastir' : foragepardelegmonastir,
+        'Sahel_geoserver:forage_par_deleg_mahdia'   : foragepardelegmahdia,
+        'forage par nappes profondes' : forageparnappesprofondes,
+        'forage par nappes phreatiques' : forageparnappesphreatiques,
+        'Ressource en eau'     : Ressourceeneau,
+        'Oueds'                : Oueds,
+        'forage1'              : forage1
+    };
+
+    L.control.layers(baseMaps, overlays, {
+        collapsed: false,
+        position: 'topright'
+    }).addTo(map);
+
+    // ════════════════════════════════════════════════
+    //  5. ÉCHELLE
+    // ════════════════════════════════════════════════
+    L.control.scale({
+        metric: true,
+        imperial: false,
+        position: 'bottomright'
+    }).addTo(map);
+
+    // ════════════════════════════════════════════════
+    //  6. GÉOCODEUR (recherche de lieu)
+    // ════════════════════════════════════════════════
+    L.Control.geocoder({
+        defaultMarkGeocode: true,
+        position: 'topleft',
+        placeholder: 'Rechercher un lieu…',
+        geocoder: L.Control.Geocoder.nominatim()
+    }).addTo(map);
+
+    // ════════════════════════════════════════════════
+    //  7. POPUP AU CLIC SUR LA CARTE
+    // ════════════════════════════════════════════════
+    map.on('click', function(e) {
+        var lat = e.latlng.lat.toFixed(5);
+        var lng = e.latlng.lng.toFixed(5);
+        L.popup()
+            .setLatLng(e.latlng)
+            .setContent(
+                '<b>Coordonnées</b><br>' +
+                'Lat : ' + lat + '<br>' +
+                'Lng : ' + lng
+            )
+            .openOn(map);
+    });
+
+    </script>
+</body>
+</html>
+
